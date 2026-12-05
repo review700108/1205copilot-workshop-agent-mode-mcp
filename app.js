@@ -1,12 +1,35 @@
 const STORAGE_KEY = 'todo-list-items';
+const THEME_STORAGE_KEY = 'todo-list-theme';
 
 const form = document.getElementById('todo-form');
 const input = document.getElementById('todo-input');
 const list = document.getElementById('todo-list');
 const emptyState = document.getElementById('empty-state');
 const remainingCount = document.getElementById('remaining-count');
+const themeToggle = document.getElementById('theme-toggle');
+const themeIcon = document.getElementById('theme-icon');
+const themeLabel = document.getElementById('theme-label');
+const filterButtons = document.querySelectorAll('.filter-button');
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 
 let todos = loadTodos();
+let currentFilter = 'all';
+let selectedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+
+if (selectedTheme !== 'light' && selectedTheme !== 'dark') {
+  selectedTheme = null;
+}
+
+// 依使用者選擇或作業系統設定套用佈景主題。
+function applyTheme() {
+  const theme = selectedTheme || (systemTheme.matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = theme;
+  const isDark = theme === 'dark';
+
+  themeIcon.textContent = isDark ? '☀️' : '🌙';
+  themeLabel.textContent = isDark ? '淺色模式' : '深色模式';
+  themeToggle.setAttribute('aria-pressed', String(isDark));
+}
 
 // 從瀏覽器儲存空間讀取待辦事項。
 function loadTodos() {
@@ -39,7 +62,19 @@ function saveTodos() {
 function render() {
   list.replaceChildren();
 
-  todos.forEach((todo) => {
+  const filteredTodos = todos.filter((todo) => {
+    if (currentFilter === 'active') {
+      return !todo.completed;
+    }
+
+    if (currentFilter === 'completed') {
+      return todo.completed;
+    }
+
+    return true;
+  });
+
+  filteredTodos.forEach((todo) => {
     const item = document.createElement('li');
     item.className = todo.completed ? 'todo-item completed' : 'todo-item';
     item.dataset.id = todo.id;
@@ -63,9 +98,46 @@ function render() {
     list.append(item);
   });
 
-  emptyState.hidden = todos.length > 0;
+  emptyState.hidden = filteredTodos.length > 0;
+  if (currentFilter === 'active') {
+    emptyState.textContent = '沒有未完成的待辦事項。';
+  } else if (currentFilter === 'completed') {
+    emptyState.textContent = '還沒有已完成的待辦事項。';
+  } else {
+    emptyState.textContent = '還沒有任何待辦事項，新增一個吧！';
+  }
+
   remainingCount.textContent = `未完成:${todos.filter((todo) => !todo.completed).length} 項`;
 }
+
+// 切換佈景主題並記住使用者的選擇。
+themeToggle.addEventListener('click', () => {
+  selectedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem(THEME_STORAGE_KEY, selectedTheme);
+  applyTheme();
+});
+
+// 沒有手動選擇佈景主題時，作業系統設定變更會即時生效。
+systemTheme.addEventListener('change', () => {
+  if (!selectedTheme) {
+    applyTheme();
+  }
+});
+
+// 切換目前顯示的待辦事項篩選條件。
+filterButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    currentFilter = button.dataset.filter;
+
+    filterButtons.forEach((filterButton) => {
+      const isSelected = filterButton === button;
+      filterButton.classList.toggle('active', isSelected);
+      filterButton.setAttribute('aria-pressed', String(isSelected));
+    });
+
+    render();
+  });
+});
 
 // 新增表單送出時建立一筆待辦事項。
 form.addEventListener('submit', (event) => {
@@ -112,4 +184,5 @@ list.addEventListener('click', (event) => {
   render();
 });
 
+applyTheme();
 render();
